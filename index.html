@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MeshCore flasher</title>
+  <title>Bjorkan Flasher</title>
   <link href="/css/beer.css" rel="stylesheet">
   <link href="/css/flasher.css" rel="stylesheet">
   <script type="module" src="/flasher.js"></script>
@@ -111,12 +111,12 @@
             <div class="max pre" v-if="currentVersion?.notes">
               <b>Changelog:</b><br>
               <read-more max-height="300px">
-                <span v-html="formatChangeLog(currentVersion.notes)"></span>
+                <span>{{ currentVersion.notes }}</span>
               </read-more>
             </div>
           </nav>
         </header>
-        <ul class="list border" v-if="selected.device.type === 'esp32'">
+        <ul class="list border" v-if="selected.device.type === 'esp32' && !isMeshtastic">
           <li>
             <label class="checkbox">
               <input type="checkbox" v-model="selected.wipe">
@@ -128,7 +128,7 @@
             </label>
           </li>
         </ul>
-        <template v-if="selected.device.type === 'nrf52'">
+        <template v-if="selected.device.type === 'nrf52' && !isMeshtastic">
           <div class="small-space"></div>
           <nav class="small-margin wrap">
             <button @click="dfuMode" :disabled="eraser.active || !flashing.supported">
@@ -160,7 +160,22 @@
         </template>
         <div class="medium-space"></div>
         <nav class="small-margin wrap">
-        <template v-if="selected.device.type !== 'noflash'">
+        <template v-if="isMeshtastic">
+          <article class="border max">
+            <p v-if="meshtasticPlanLoading">Loading installation manifest…</p>
+            <p v-else-if="meshtasticPlanError">{{ meshtasticPlanError }}</p>
+            <template v-else-if="meshtasticPlan?.kind === 'esp32'">
+              <p><b>Clean installation only.</b> This erases all existing firmware settings and node identity. Confirm the exact board and hardware revision. Same-protocol non-destructive updates are not supported yet.</p>
+              <button @click="flashDevice" :disabled="!flashing.supported"><i>bolt</i> Erase &amp; Install Meshtastic</button>
+            </template>
+            <template v-else-if="meshtasticPlan?.kind === 'uf2'">
+              <p>Enter the board's UF2 bootloader according to its manufacturer's instructions. Download the UF2 and copy it to the mounted bootloader drive. For protocol switching, follow the official board-specific erase/reset procedure first.</p>
+              <a class="button" :href="meshtasticPlan.files[0].href" download><i>download</i> Download UF2</a>
+              <p>Automatic serial DFU is not used for Meshtastic. <a href="https://meshtastic.org/docs/getting-started/flashing-firmware/" target="_blank" rel="noopener">Official instructions</a></p>
+            </template>
+          </article>
+        </template>
+        <template v-else-if="selected.device.type !== 'noflash'">
           <button @click="flashDevice" :disabled="eraser.active || !flashing.supported">
             <i>bolt</i>
             <span>Flash!</span>
@@ -224,7 +239,7 @@
           <nav class="top-nav">
             <i>bolt</i>
             <h5 class="small max logo-top">
-              <img :src="`/img/${logoFile}`" v-if="!isIframe"> <span>flasher</span>
+              <img :src="`/img/${logoFile}`" v-if="!isIframe"> <span>Bjorkan Flasher</span>
             </h5>
             <button class="transparent" title="Custom Firmware">
               <i>unknown_document</i>
@@ -245,6 +260,7 @@
           </nav>
           <nav class="no-margin">
             <h6 class="small max">Choose device</h6>
+            <div class="field border small"><select aria-label="Firmware project" :value="catalogName" @change="switchCatalog($event.target.value)"><option value="config">MeshCore / Meshtastic / Ripple</option><option value="config-meshtastic">Meshtastic only</option><option value="config-zephcore">ZephCore</option><option value="config-observer">MQTT Observer</option></select></div>
             <button class="border round error" data-ui="#donatemenu" title="Show some love to the developer">
               <i>volunteer_activism</i>
               <span>Donate</span>

@@ -1,0 +1,21 @@
+services:
+  flasher:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: 8080
+      CACHE_MAX_MB: 128
+      CACHE_TTL_SECONDS: 86400
+      MAX_FIRMWARE_MB: 32
+      MAX_CONCURRENT_DOWNLOADS: 4
+      RELEASE_TTL_SECONDS: 900
+      RELEASE_LIMIT: 12
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 768m

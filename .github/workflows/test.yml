@@ -1,0 +1,29 @@
+name: Test on-demand firmware server
+on:
+  push:
+    branches: [main, docker-on-demand]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/*.test.mjs
+      - run: node --check js/app.js && node --check js/catalog.js && node --check js/flash.js
+      - run: docker compose config --quiet
+      - run: docker compose build
+      - run: |
+          docker compose up -d
+          trap 'docker compose down' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/health; then exit 0; fi
+            sleep 1
+          done
+          docker compose logs
+          exit 1

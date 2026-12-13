@@ -28,6 +28,7 @@ export function pickFlashFile(files, { esp32, wipe }) {
   if(esp32) {
     const preferred = flashFiles.find(f => f.type === (wipe ? 'flash-wipe' : 'flash-update'));
     if(preferred) return preferred;
+    return flashFiles.find(f => f.type === 'flash' && (!wipe || f.file));
   }
 
   return flashFiles[0];
@@ -40,49 +41,49 @@ async function pulseRts(transport) {
 }
 
 // onLoader receives the ESPLoader as soon as it exists, so the caller can release the port later
-export async function flashEsp32(port, data, { address, eraseAll, terminal, onProgress, onLoader }) {
+export async function flashEsp32(port, data, { address, eraseAll, terminal, onProgress, onLoader, expectedChip, requiredFlash }) {
+  const images = Array.isArray(data) ? data : [{data,address}];
+  if (!images.length) throw new Error('Empty flash plan');
+  const sorted = [...images].sort((a,b)=>a.address-b.address);
+  for(let i=0;i<sorted.length;i++){
+    const image=sorted[i];
+    if(!Number.isSafeInteger(image.address) || image.address<0 || !image.data?.size ||
+      (i>0 && sorted[i-1].address+sorted[i-1].data.size>image.address)) throw new Error('Invalid or overlapping flash plan');
+  }
+  const totalSize=images.reduce((sum,image)=>sum+image.data.size,0);
   const transport = new Transport(port, true);
   const options = {
-    transport,
-    terminal,
-    compress: true,
-    eraseAll,
-    flashSize: 'keep',
-    flashMode: 'keep',
-    flashFreq: 'keep',
-    baudrate: 115200,
-    romBaudrate: 115200,
-    enableTracing: false,
-    fileArray: [{ data: await blobToBinaryString(data), address }],
-    reportProgress: (_, written, total) => onProgress((written / total) * 100),
+    transport, terminal, compress: true, eraseAll, flashSize: 'keep', flashMode: 'keep', flashFreq: 'keep',
+    baudrate: 115200, romBaudrate: 115200, enableTracing: false,
+    fileArray: await Promise.all(images.map(async image=>({data:await blobToBinaryString(image.data),address:image.address}))),
+    reportProgress: (index,written,total) => {
+      const previous=images.slice(0,index).reduce((sum,image)=>sum+image.data.size,0);
+      onProgress(Math.min(99,100*(previous+images[index].data.size*written/total)/totalSize));
+    },
   };
-
   const loader = new ESPLoader(options);
   loader.hr = new HardReset(transport);
   onLoader?.(loader);
-
   try {
     await loader.main();
     await loader.flashId();
-  }
-  catch(e) {
-    console.error(e);
-    throw new Error(`Failed to initialize. Did you place the device into firmware download mode? Detail: ${e}`);
-  }
-
-  try {
+    if(expectedChip) {
+      const normalize = value=>String(value??'').toLowerCase().replace(/[-_]/g,'');
+      if(normalize(loader.chip?.CHIP_NAME)!==normalize(expectedChip)) throw new Error('Connected ESP chip does not match the selected firmware');
+      const size=(await loader.getFlashSize())*1024;
+      if(!Number.isFinite(size) || size<requiredFlash || images.some(image=>image.address+image.data.size>size))
+        throw new Error('Connected device flash is too small or could not be detected');
+    }
     await loader.writeFlash(options);
     await delay(100);
     await loader.after('hard_reset');
     await delay(100);
-  }
-  catch(e) {
+  } catch(e) {
     console.error(e);
-    throw new Error(`ESP32 flashing failed: ${e}`);
-  }
-  finally {
-    await pulseRts(transport);
-    await transport.disconnect();
+    throw new Error('ESP32 flashing failed: '+e.message);
+  } finally {
+    try { await pulseRts(transport); }
+    finally { await transport.disconnect(); }
   }
 }
 
