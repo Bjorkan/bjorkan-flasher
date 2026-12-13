@@ -35,3 +35,9 @@ test('reject oversize and wrong hash, accept valid content',async()=>{
   await assert.rejects(readBounded(new Response('abc'),3,3,'sha256:'+'0'.repeat(64)));
   await assert.rejects(readBounded(new Response('<html>',{headers:{'content-type':'text/html'}}),20));
 });
+
+test('validates Meshtastic manifest MD5 before caching',async()=>{
+  const digest='md5:'+createHash('md5').update('abc').digest('hex');
+  assert.equal((await readBounded(new Response('abc'),3,3,digest)).toString(),'abc');
+  await assert.rejects(readBounded(new Response('abc'),3,3,'md5:'+'0'.repeat(32)),/MD5/);
+});

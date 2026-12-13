@@ -13,10 +13,17 @@ const fail = message => { throw Object.assign(new Error(message), { status: 422 
 const notFound = () => { throw Object.assign(new Error('Unknown Meshtastic target or version'), { status:404 }); };
 const safeFile = f => typeof f?.name === 'string' && FILE.test(f.name) && !f.name.includes('..') &&
   Number.isSafeInteger(f.bytes) && f.bytes > 0 && /^[a-f0-9]{32}$/i.test(f.md5 ?? '');
-const hex = value => {
-  if (typeof value !== 'string' || !/^(?:0x)?[0-9a-f]+$/i.test(value)) fail('Invalid partition address or size');
-  const n = Number.parseInt(value,16);
-  if (!Number.isSafeInteger(n) || n < 0 || n > 32*1024*1024) fail('Partition exceeds supported flash capacity');
+// Match upstream partition CSV semantics: explicit hex, decimal, K/M suffix,
+// or a numeric computed offset when the CSV leaves its offset blank.
+const partitionNumber = value => {
+  let n;
+  if (typeof value === 'number') n=value;
+  else if (typeof value === 'string') {
+    if (/^0x[0-9a-f]+$/i.test(value)) n=Number.parseInt(value,16);
+    else if (/^\d+$/.test(value)) n=Number(value);
+    else if (/^\d+[km]$/i.test(value)) n=Number(value.slice(0,-1))*1024*(value.toLowerCase().endsWith('m')?1024:1);
+  }
+  if (!Number.isSafeInteger(n) || n < 0 || n > 32*1024*1024) fail('Invalid partition address or size');
   return n;
 };
 export function buildPlan(manifest, version, board, platform) {
@@ -24,6 +31,7 @@ export function buildPlan(manifest, version, board, platform) {
       manifest.platformioTarget !== board || !Array.isArray(manifest.files) ||
       normal(manifest.mcu) !== normal(platform)) fail('Target manifest identity mismatch');
   const prefix = 'firmware-' + board + '-' + version;
+  if(manifest.files.some(f=>!f || typeof f.name!=='string')) fail('Malformed file entry');
   const get = predicate => {
     const matches = manifest.files.filter(predicate);
     if (matches.length !== 1 || !safeFile(matches[0])) fail('Missing or ambiguous firmware file');
@@ -34,7 +42,7 @@ export function buildPlan(manifest, version, board, platform) {
     return { kind:'uf2', files:[{ ...file, title:'Download UF2' }] };
   }
   if (!ESP.has(platform) || !Array.isArray(manifest.part) || !manifest.part.length) fail('Unsupported target or missing partitions');
-  const partitions = manifest.part.map(p => ({...p, address:hex(p.offset), length:hex(p.size)}));
+  const partitions = manifest.part.map(p => ({...p, address:partitionNumber(p.offset), length:partitionNumber(p.size)}));
   for (const p of partitions) if (!p.length || p.address+p.length > 32*1024*1024) fail('Invalid partition bounds');
   const sorted = [...partitions].sort((a,b)=>a.address-b.address);
   for (let i=1;i<sorted.length;i++) if (sorted[i-1].address+sorted[i-1].length > sorted[i].address) fail('Overlapping partitions');
