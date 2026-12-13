@@ -28,6 +28,7 @@ export function pickFlashFile(files, { esp32, wipe }) {
   if(esp32) {
     const preferred = flashFiles.find(f => f.type === (wipe ? 'flash-wipe' : 'flash-update'));
     if(preferred) return preferred;
+    return flashFiles.find(f => f.type === 'flash' && (!wipe || f.file));
   }
 
   return flashFiles[0];

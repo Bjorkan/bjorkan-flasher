@@ -4,6 +4,7 @@ import { fetchJson } from './util.js';
 
 // Display order and headings of firmware groups on the "choose role" screen
 export const firmwareClasses = {
+  observer: { title: 'MQTT Observer Firmware', tooltip: 'MQTT Observer firmware' },
   ripple: {
     title: 'Ripple Firmware',
     tooltip: 'Freemium firmware provided by <a class="inverse-link" target="_blank" href="https://buymeacoffee.com/ripplebiz">Ripple Radios</a>',
@@ -54,7 +55,7 @@ export async function loadCatalog() {
 
   const sourceKeys = new Set(firmwares.map(releaseSourceKey).filter(Boolean));
   const releases = Object.fromEntries(await Promise.all(
-    [...sourceKeys].map(async key => [key, await fetchJson(`/releases?repo=${key}`)])
+    [...sourceKeys].map(async key => [key, await fetchJson(`/releases?repo=${encodeURIComponent(key)}`).catch(error => { console.warn('Release source unavailable:', key, error); return []; })])
   ));
 
   for(const firmware of firmwares) {

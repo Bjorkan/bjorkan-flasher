@@ -1,0 +1,31 @@
+{
+  "github": {
+    "kind": "github",
+    "repository": "meshcore-dev/MeshCore",
+    "tagPattern": "^(companion|repeater|room-server)-v(.+)$"
+  },
+  "github-zephcore": {
+    "kind": "github",
+    "repository": "liquidraver/ZephCore",
+    "tagPattern": "^(.+)-zephcore$",
+    "type": "zephcore"
+  },
+  "github-ripple": {
+    "kind": "feed",
+    "url": "https://flasher.meshcore.io/releases?repo=github-ripple"
+  },
+  "github-observer": {
+    "kind": "observer",
+    "repository": "agessaman/MeshCore",
+    "channels": [
+      {
+        "tag": "observer-mqtt-latest",
+        "suffix": ""
+      },
+      {
+        "tag": "observer-mqtt-beta-latest",
+        "suffix": " (beta)"
+      }
+    ]
+  }
+}

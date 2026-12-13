@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MeshCore flasher</title>
+  <title>Bjorkan Flasher</title>
   <link href="/css/beer.css" rel="stylesheet">
   <link href="/css/flasher.css" rel="stylesheet">
   <script type="module" src="/flasher.js"></script>
@@ -111,7 +111,7 @@
             <div class="max pre" v-if="currentVersion?.notes">
               <b>Changelog:</b><br>
               <read-more max-height="300px">
-                <span v-html="formatChangeLog(currentVersion.notes)"></span>
+                <span>{{ currentVersion.notes }}</span>
               </read-more>
             </div>
           </nav>
@@ -224,7 +224,7 @@
           <nav class="top-nav">
             <i>bolt</i>
             <h5 class="small max logo-top">
-              <img :src="`/img/${logoFile}`" v-if="!isIframe"> <span>flasher</span>
+              <img :src="`/img/${logoFile}`" v-if="!isIframe"> <span>Bjorkan Flasher</span>
             </h5>
             <button class="transparent" title="Custom Firmware">
               <i>unknown_document</i>
@@ -245,6 +245,7 @@
           </nav>
           <nav class="no-margin">
             <h6 class="small max">Choose device</h6>
+            <div class="field border small"><select aria-label="Firmware project" :value="catalogName" @change="switchCatalog($event.target.value)"><option value="config">MeshCore / Ripple</option><option value="config-zephcore">ZephCore</option><option value="config-observer">MQTT Observer</option></select></div>
             <button class="border round error" data-ui="#donatemenu" title="Show some love to the developer">
               <i>volunteer_activism</i>
               <span>Donate</span>

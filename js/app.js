@@ -5,7 +5,7 @@ import { firmwareClasses, hasVersions, roleValue, renderNotice, formatChangeLog,
 import { Dfu, downloadFirmware, esp32Address, flashEsp32, flashNrf52, isMergedImage, pickFlashFile, releaseFlasher } from './flash.js';
 import { CONSOLE_PATH, buildPath, parsePath, isSamePage } from './router.js';
 import { serialAPI, serialSupported } from './serial.js';
-import { isIframe, logoFile } from './site.js';
+import { isIframe, logoFile, configName } from './site.js';
 
 const WEB_SERIAL_UNSUPPORTED = "Your browser doesn't support Web Serial API. Please use Chrome or Edge on Desktop";
 
@@ -101,12 +101,14 @@ export function createSetup(config) {
     // --- navigation ---
 
     const selectFirmware = (firmware) => {
+      selected.wipe = false;
       selected.firmware = firmware;
       selected.version = firmware && Object.keys(firmware.version).find(v => firmware.version[v].files.length > 0);
     };
 
     const applySelection = ({ device, firmware, version, firmwareClass }) => {
       selected.device = device;
+      selected.wipe = false;
       selected.firmwareClass = firmwareClass;
       selectFirmware(firmware);
       if(version) selected.version = version;
@@ -221,6 +223,8 @@ export function createSetup(config) {
 
     const customFirmwareLoad = (ev) => {
       const file = ev.target.files[0];
+      if(!file) return;
+      selected.wipe = false;
       selected.device = {
         name: 'Custom device',
         type: file.name.endsWith('.bin') ? 'esp32' : 'nrf52',
@@ -294,7 +298,7 @@ export function createSetup(config) {
       }
 
       const port = await serialAPI.requestPort({});
-      const onProgress = (percent) => { flashing.percent = percent };
+      const onProgress = (percent) => { flashing.percent = Math.min(99, percent) };
       flashing.active = true;
 
       try {
@@ -311,6 +315,7 @@ export function createSetup(config) {
           const dfu = flashing.instance = new Dfu(port);
           await flashNrf52(dfu, data, onProgress);
         }
+        flashing.percent = 100;
       }
       catch(e) {
         flashing.error = e.message;
@@ -319,6 +324,7 @@ export function createSetup(config) {
 
     return {
       config, logoFile, isIframe, commandReference, firmwareClasses, WEB_SERIAL_UNSUPPORTED,
+      catalogName: configName, switchCatalog(name) { location.href = '/?config=' + encodeURIComponent(name); },
       displayWelcomeBanner, dismissWelcomeBanner() {
         localStorage.setItem('welcomeBannerDismissed', '1');
         displayWelcomeBanner.value = false;
