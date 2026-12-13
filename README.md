@@ -33,3 +33,7 @@ node --test tests/*.test.mjs
 ```
 
 No firmware hardware tests are implied by these unit tests.
+
+## Meshtastic
+
+The default catalog includes audited shared MeshCore/Meshtastic board aliases plus other Meshtastic targets identified by upstream board ID; the selector also offers Meshtastic only. Releases are discovered via the Meshtastic GitHub API (up to two non-prereleases and two prereleases, excluding revoked releases), with version and target manifests from release.meshtastic.org. No release ZIP or binary is downloaded during discovery. Only the selected target manifest is requested on selection. Individual BIN/UF2 files are downloaded through the shared demand-only cache; size and manifest MD5 are checked before serving. MD5 is an integrity check, not a signature. ESP32/ESP32-S3/C3/C6 require a complete, validated clean-install plan (factory, OTA and filesystem), detected matching chip and sufficient flash capacity. No guessed offsets or legacy fallback, and no non-destructive Meshtastic update yet. nRF52840/RP2040/RP2350 use UF2 download/copy, not the MeshCore serial DFU implementation. Exact target/revision selection is still the user's responsibility. Some manifests/targets may be unavailable or rejected; no flash is offered in that case. Official board-specific bootloader/erase instructions apply. No hardware testing is implied.

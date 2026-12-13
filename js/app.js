@@ -60,6 +60,29 @@ export function createSetup(config) {
 
     const fwValue = (firmware, key) => roleValue(config, firmware, key);
     const currentVersion = computed(() => selected.firmware?.version[selected.version] ?? null);
+    const isMeshtastic = computed(() => Boolean(currentVersion.value?.meshtastic));
+    const meshtasticPlan = shallowRef(null);
+    const meshtasticPlanError = ref('');
+    const meshtasticPlanLoading = ref(false);
+    let planGeneration = 0;
+    watch(currentVersion, async version => {
+      const generation = ++planGeneration;
+      meshtasticPlan.value = null;
+      meshtasticPlanError.value = '';
+      meshtasticPlanLoading.value = Boolean(version?.meshtastic);
+      if(!version?.meshtastic) return;
+      try {
+        const { board, version: release } = version.meshtastic;
+        const response = await fetch('/api/meshtastic/plan?' + new URLSearchParams({board,version:release}));
+        if(!response.ok) throw new Error('No verified installation manifest for this target/version (HTTP '+response.status+').');
+        const plan = await response.json();
+        if(generation === planGeneration) meshtasticPlan.value = plan;
+      } catch(error) {
+        if(generation === planGeneration) meshtasticPlanError.value = error.message;
+      } finally {
+        if(generation === planGeneration) meshtasticPlanLoading.value = false;
+      }
+    }, { immediate:true });
     const notice = computed(() => selected.firmware ? renderNotice(config, selected.device, selected.firmware) : '');
 
     const devices = computed(() => {
@@ -85,6 +108,7 @@ export function createSetup(config) {
     const downloads = computed(() => {
       const { device } = selected;
       if(!currentVersion.value || currentVersion.value.customFile) return [];
+      if(isMeshtastic.value) return meshtasticPlan.value?.files.map(file => ({title:file.title,href:file.href})) ?? [];
       const files = currentVersion.value.files.map(file => ({ title: file.title, href: firmwareUrl(config, file) }));
       if(device.type === 'nrf52') {
         if(device.erase) {
@@ -281,6 +305,35 @@ export function createSetup(config) {
     };
 
     const flashDevice = async () => {
+      if(isMeshtastic.value) {
+        const plan = meshtasticPlan.value;
+        if(!plan || plan.kind !== 'esp32') return;
+        if(!confirm('Clean Meshtastic installation: ALL existing settings, keys and node identity will be erased. Verify the exact board and hardware revision before continuing. Proceed?')) return;
+        try {
+          // Web Serial requires a user gesture: select port before awaiting downloads.
+          const port = await serialAPI.requestPort({});
+          flashing.active = true;
+          flashing.percent = 0;
+          flashing.error = '';
+          log.writeLine('Downloading required installation files...');
+          const images = [];
+          for(const file of plan.files) {
+            const data = await downloadFirmware(file.href);
+            if(data.size !== file.bytes) throw new Error('Firmware size mismatch');
+            images.push({data,address:file.address});
+          }
+          await flashEsp32(port,images,{
+            eraseAll:true,expectedChip:plan.expectedChip,requiredFlash:plan.requiredFlash,
+            terminal:log,onProgress:percent=>{flashing.percent=Math.min(99,percent)},
+            onLoader:loader=>{flashing.instance=loader}
+          });
+          flashing.percent=100;
+        } catch(error) {
+          if(flashing.active) flashing.error=error.message;
+          else if(error.name!=='NotFoundError') alert(error.message);
+        }
+        return;
+      }
       const esp32 = selected.device.type === 'esp32';
       const file = pickFlashFile(currentVersion.value.files, { esp32, wipe: selected.wipe });
       if(!file) {
@@ -333,6 +386,7 @@ export function createSetup(config) {
       selected, flashing, eraser, serialCon,
       deviceFilterText, hoveredDevice, devices, deviceFirmwareByClass,
       currentVersion, notice, downloads, fwValue, formatChangeLog,
+      isMeshtastic, meshtasticPlan, meshtasticPlanError, meshtasticPlanLoading,
       selectFirmware, stepBack, retry, close,
       consoleEditBox, consoleWindow, consoleMouseUp, openSerialCon, closeSerialCon, sendCommand, openSerialGUI,
       dfuMode, nrfErase, flashDevice, customFirmwareLoad,

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { ByteCache, readBounded } from './cache.mjs';
+import { createMeshtastic } from './meshtastic.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const positive = (key, fallback, max) => {
@@ -45,7 +46,7 @@ for (const [file, host] of [['config.json', original], ['config-zephcore.json', 
 }
 const allowedHosts = new Set(['api.github.com','github.com','raw.githubusercontent.com','objects.githubusercontent.com',
   'release-assets.githubusercontent.com','github-releases.githubusercontent.com','flasher.meshcore.io',
-  'zephcore.meshcore.dev','files.liamcottle.net']);
+  'zephcore.meshcore.dev','files.liamcottle.net','release.meshtastic.org']);
 function checkedURL(value) {
   const u = new URL(value);
   if (u.protocol !== 'https:' || u.username || u.password || u.port || !allowedHosts.has(u.hostname))
@@ -73,6 +74,7 @@ async function upstream(value, { api = false, accept = 'application/json' } = {}
   throw new Error('Too many upstream redirects');
 }
 const apiJSON = async (url, api = true) => (await upstream(url, { api })).json();
+const meshtastic = createMeshtastic({json:apiJSON, ttl:metadataTTL, maxFile});
 function makeAsset(source, asset, descriptors) {
   const name = asset.name;
   if (!filenameOK(name)) return null;
@@ -191,9 +193,12 @@ const server = http.createServer(async (req,res) => {
     if (!['GET','HEAD'].includes(req.method)) { res.setHeader('Allow','GET, HEAD'); return json(res,405,{error:'Method not allowed'}); }
     const u = new URL(req.url,'http://localhost');
     if (u.pathname === '/health') return json(res,200,{status:'ok',cacheBytes:cache.bytes,cacheEntries:cache.entries.size,activeDownloads:active});
+    if (u.pathname === '/config-meshtastic.json') return json(res,200,await meshtastic.catalog());
+    if (u.pathname === '/api/meshtastic/plan') return json(res,200,await meshtastic.publicPlan(u.searchParams.get('version'),u.searchParams.get('board')));
     if (u.pathname === '/releases') return json(res,200,(await getSource(u.searchParams.get('repo'))).data);
     if (u.pathname.startsWith('/firmware/')) {
       let descriptor = staticFiles.get(decodeURIComponent(u.pathname));
+      if (!descriptor && u.pathname.startsWith('/firmware/meshtastic/')) descriptor = await meshtastic.descriptor(u.pathname);
       if (!descriptor) {
         const parts = u.pathname.split('/');
         if (parts.length === 6 && parts[2] === 'remote' && sourceKeys.has(parts[3]) && /^[0-9a-f]{64}$/.test(parts[4])) {

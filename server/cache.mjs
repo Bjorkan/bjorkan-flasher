@@ -64,5 +64,8 @@ export async function readBounded(response, maxBytes, expectedSize, digest) {
   if (digest && /^sha256:[0-9a-f]{64}$/i.test(digest) &&
       'sha256:' + createHash('sha256').update(data).digest('hex') !== digest.toLowerCase())
     throw new Error('Firmware SHA-256 mismatch');
+  if (digest && /^md5:[0-9a-f]{32}$/i.test(digest) &&
+      'md5:' + createHash('md5').update(data).digest('hex') !== digest.toLowerCase())
+    throw new Error('Firmware MD5 mismatch');
   return data;
 }

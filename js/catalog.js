@@ -4,6 +4,7 @@ import { fetchJson } from './util.js';
 
 // Display order and headings of firmware groups on the "choose role" screen
 export const firmwareClasses = {
+  meshtastic: { title: 'Meshtastic Firmware', tooltip: 'Official Meshtastic firmware' },
   observer: { title: 'MQTT Observer Firmware', tooltip: 'MQTT Observer firmware' },
   ripple: {
     title: 'Ripple Firmware',
@@ -51,6 +52,23 @@ export const hasVersions = (firmware) => Object.values(firmware.version ?? {}).s
 
 export async function loadCatalog() {
   const config = await fetchJson(`/${configName}.json`);
+  // Common hardware can select either protocol. Do not guess equivalence between board variants.
+  if(configName === 'config') {
+    try {
+      const mt = await fetchJson('/config-meshtastic.json');
+      Object.assign(config.role, mt.role);
+      for(const device of mt.device) {
+        const match = device.meshcoreAlias && config.device.filter(d => d.name === device.meshcoreAlias);
+        if(match && match.length === 1 && (match[0].type === device.type || (match[0].type === 'nrf52' && device.type === 'noflash'))) {
+          for(const fw of device.firmware) {
+            // Alias collisions must not create ambiguous roles or routes.
+            if(!match[0].firmware.some(f => f.class === 'meshtastic')) match[0].firmware.push(fw);
+            else config.device.push({...device,name:device.meshtasticBoard+' (Meshtastic)'});
+          }
+        } else config.device.push({...device,name:device.meshtasticBoard+' (Meshtastic)'});
+      }
+    } catch(error) { console.warn('Meshtastic catalog unavailable:',error); }
+  }
   const firmwares = config.device.flatMap(device => device.firmware);
 
   const sourceKeys = new Set(firmwares.map(releaseSourceKey).filter(Boolean));
